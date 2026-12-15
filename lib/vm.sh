@@ -203,7 +203,7 @@ install_tools () {
     fi
 
     # Tap and trust openai/tools so tart and its dependencies (e.g. softnet) install without error
-    if ! brew tap | grep -q '^openai/tools$' 2>/dev/null; then
+    if ! grep -q '^openai/tools$' < <(brew tap); then
         brew tap openai/tools
     fi
     brew trust openai/tools 2>/dev/null || true
@@ -216,13 +216,15 @@ install_tools () {
     TOOLS+=("rush")                     # Restricted User SHell
     TOOLS+=("sqlite3")                  # database for projects
 
+    # HOMEBREW_NO_ASK: disable Homebrew's default ask mode for unattended
+    # installs. Env var rather than --yes so older Homebrew versions still work.
     for tool in "${TOOLS[@]}"; do
         if ! command -v "$(basename "$tool")" &>/dev/null ; then
             trace "Installing $tool..."
             if [[ "$VERBOSE" -lt 3 ]]; then
-                brew install --quiet "$tool"
+                HOMEBREW_NO_ASK=1 brew install --quiet "$tool"
             else
-                brew install "$tool"
+                HOMEBREW_NO_ASK=1 brew install "$tool"
             fi
         fi
     done
@@ -401,7 +403,7 @@ cleanup_tmp_vm () {
     fi
     # Rollback: if old base was renamed aside but new base was never created, restore it
     if [[ -n "${OLD_BASE_VM_NAME:-}" ]]; then
-        if ! tart list --quiet | grep -q "^${BASE_VM_NAME}$" 2>/dev/null; then
+        if ! grep -q "^${BASE_VM_NAME}$" < <(tart list --quiet 2>/dev/null); then
             info "Restoring backup base VM..."
             tart rename "$OLD_BASE_VM_NAME" "$BASE_VM_NAME" 2>/dev/null || true
         else

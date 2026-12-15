@@ -473,6 +473,13 @@ ensure_ssh_key
 ensure_guest_home
 configure_dhcp_lease
 
+# --rebuild-oci implies --rebuild-base (the base is built from the OCI image).
+# Must be set before the xcode-destroy check below, otherwise the xcode VM
+# cloned from the old base survives and keeps running the old macOS.
+if [[ -n "${REBUILD_OCI:-}" ]]; then
+    REBUILD_BASE=true
+fi
+
 # --rebuild-base implies the xcode VM must also be rebuilt (it was cloned from
 # the old base). Destroy it so vm_ensure_xcode_instance rebuilds from the new
 # base after build_base_vm runs.
@@ -486,8 +493,7 @@ if [[ -n "${REBUILD_BASE:-}" ]] && vm_instance_exists "xcode"; then
 fi
 
 # Rebuild OCI/base if requested (vm_ensure_xcode_instance handles bare first-run).
-if [[ -n "${REBUILD_OCI:-}" ]] || [[ -n "${REBUILD_BASE:-}" ]]; then
-    REBUILD_BASE=true
+if [[ -n "${REBUILD_BASE:-}" ]]; then
     prepare_rebuilds
     build_base_vm
 fi

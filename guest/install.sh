@@ -56,10 +56,14 @@ if ! command -v brew &> /dev/null ; then
 fi
 
 debug "Updating brew..."
+# Newer Homebrew defaults to ask mode ("Do you want to proceed with the
+# upgrade? [y/n]"). This script is unattended, so disable it for every brew
+# call below; 'brew bundle' has no --yes flag, so the env var is required.
+export HOMEBREW_NO_ASK=1
 if [[ "$VERBOSE" -lt 3 ]]; then
-    brew update --quiet && brew upgrade --quiet
+    brew update --quiet && brew upgrade --quiet --yes
 else
-    brew update && brew upgrade
+    brew update && brew upgrade --yes
 fi
 
 ###############################################################################

@@ -6,6 +6,7 @@ cd "$SCRIPT_DIR/.."
 
 echo >&2 "Installing build tools ..."
 TOOLS=(direnv git-lfs shellspec)
+# HOMEBREW_NO_ASK: disable Homebrew's default ask mode (works on older brew too).
 for tool in "${TOOLS[@]}"; do
-    command -v "$tool" &>/dev/null || brew install "$tool"
+    command -v "$tool" &>/dev/null || HOMEBREW_NO_ASK=1 brew install "$tool"
 done
