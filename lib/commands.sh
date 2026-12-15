@@ -376,12 +376,89 @@ check_oci_provenance() {
     fi
 }
 
+# Print the manifest digest (sha256:...) of a remote OCI image reference
+# (host/repo:tag) without downloading it, using the registry v2 API with an
+# anonymous bearer token. Returns non-zero if the digest can't be determined
+# (offline, private registry, unexpected response) so callers can fall back
+# to a full pull.
+oci_remote_digest() {
+    local image="$1"
+    local host="${image%%/*}"
+    local repo="${image#*/}"
+    local ref="latest"
+
+    if [[ "$repo" == *@* ]]; then
+        ref="${repo#*@}"
+        repo="${repo%%@*}"
+    elif [[ "${repo##*/}" == *:* ]]; then
+        ref="${repo##*:}"
+        repo="${repo%:*}"
+    fi
+    [[ "$host" != "$image" ]] && [[ -n "$repo" ]] || return 1
+
+    local url="https://$host/v2/$repo/manifests/$ref"
+    local -a accept=(
+        -H "Accept: application/vnd.oci.image.manifest.v1+json"
+        -H "Accept: application/vnd.oci.image.index.v1+json"
+        -H "Accept: application/vnd.docker.distribution.manifest.v2+json"
+        -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json"
+    )
+
+    local headers
+    headers="$(curl -sSI --max-time 30 "${accept[@]}" "$url" 2>/dev/null)" || return 1
+
+    # Anonymous token flow: follow the WWW-Authenticate Bearer challenge
+    local challenge
+    challenge="$(printf '%s\n' "$headers" | tr -d '\r' | grep -i '^www-authenticate: *bearer ' | head -n 1)"
+    if [[ -n "$challenge" ]]; then
+        local realm service scope token
+        realm="$(sed -nE 's/.*realm="([^"]*)".*/\1/p' <<< "$challenge")"
+        service="$(sed -nE 's/.*service="([^"]*)".*/\1/p' <<< "$challenge")"
+        scope="$(sed -nE 's/.*scope="([^"]*)".*/\1/p' <<< "$challenge")"
+        [[ -n "$realm" ]] || return 1
+        token="$(curl -sSfG --max-time 30 \
+                --data-urlencode "service=$service" \
+                --data-urlencode "scope=${scope:-repository:$repo:pull}" \
+                "$realm" 2>/dev/null \
+            | sed -nE 's/.*"(access_)?token" *: *"([^"]*)".*/\2/p' | head -n 1)"
+        [[ -n "$token" ]] || return 1
+        headers="$(curl -sSIf --max-time 30 "${accept[@]}" \
+            -H "Authorization: Bearer $token" "$url" 2>/dev/null)" || return 1
+    fi
+
+    local digest
+    digest="$(printf '%s\n' "$headers" | tr -d '\r' \
+        | sed -nE 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: *(sha256:[0-9a-f]{64}).*/\1/p' | head -n 1)"
+    [[ -n "$digest" ]] || return 1
+    printf '%s\n' "$digest"
+}
+
+# True if the existing OCI VM was built from the image that is currently
+# published under $MACOS_IMAGE, i.e. --rebuild-oci would download nothing new.
+oci_base_is_current() {
+    get_vm_exists "$OCI_VM_NAME" || return 1
+    [[ "$(get_setting "oci_base_image" "")" == "$MACOS_IMAGE" ]] || return 1
+
+    local stored_digest remote_digest
+    stored_digest="$(get_setting "oci_base_digest" "")"
+    [[ -n "$stored_digest" ]] || return 1
+    remote_digest="$(oci_remote_digest "$MACOS_IMAGE")" || return 1
+    [[ "$stored_digest" == "$remote_digest" ]]
+}
+
 ensure_oci_base() {
     if get_vm_exists "$OCI_VM_NAME"; then
         return 0
     fi
 
     debug "Creating $OCI_VM_NAME from $MACOS_IMAGE..."
+    # Record the manifest digest so a later --rebuild-oci can skip the
+    # (very large) re-download when the remote image hasn't changed.
+    # Queried before the pull: if the tag moves in between, the stored digest
+    # is merely stale and the next --rebuild-oci re-downloads — the safe side.
+    local remote_digest
+    remote_digest="$(oci_remote_digest "$MACOS_IMAGE" || true)"
+
     debug "Downloading image..."
     tart pull "$MACOS_IMAGE"
 
@@ -389,6 +466,7 @@ ensure_oci_base() {
     tart clone "$MACOS_IMAGE" "$TMP_OCI_VM_NAME"
     tart rename "$TMP_OCI_VM_NAME" "$OCI_VM_NAME"
     set_setting "oci_base_image" "$MACOS_IMAGE"
+    set_setting "oci_base_digest" "$remote_digest"
     tart prune --space-budget=0 2>/dev/null || true
     debug "$OCI_VM_NAME created"
 }
