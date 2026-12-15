@@ -10,14 +10,26 @@ Any zsh configuration files in `user` will be sourced as they are normally:
 
 All files will be copied to the `$HOME` directory during setup.
 
-Run `clod --rebuild-dst` to rebuild after making changes in the user directory (only needs to be done once).
+After changing files in the `user` directory, rebuild the instance so the VM picks them up (see below).
 
 
 ## Build process
 
-To speed up building virtual machines, this project creates a base image that contains common software packages, then creates the destination image which includes configuration files.
+To speed up building virtual machines, this project creates a base image that contains common software packages, then creates instances from it which include configuration files.
 
-If you add or modify config files in the `user` directory, rebuild the destination image with `clod --rebuild-dst`. Because this builds from the base image it's a fast operation.
+The `user` directory is copied into the VM when an instance is created, so changes on the host don't reach an existing instance. After adding or modifying files in `user`, destroy and recreate the instance. Because this builds from the base image it's a fast operation:
+
+    # default 'xcode' instance (clod recreates it automatically)
+    clod destroy xcode
+    clod shell
+
+    # named instances
+    clod destroy <name>
+    clod create <name> --dir name:path
+
+To pick up changes without a rebuild, copy them from the shared folder inside the VM, then open a new shell (files deleted from `user` are not removed this way):
+
+    rsync -a "/Volumes/My Shared Files/__install/home/user/" ~/user/
 
 If there are extensive changes to (brew) software packages, you can rebuild the base image with `clod --rebuild-base` to speed up future rebuilds.
 

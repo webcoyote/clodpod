@@ -3,7 +3,9 @@
 # Build operations: rebuild OCI, base, and dst VMs; DHCP configuration
 
 prepare_rebuilds() {
-    if [[ "${REBUILD_OCI:-}" != "" ]]; then
+    if [[ "${REBUILD_OCI:-}" != "" ]] && oci_base_is_current; then
+        info "OCI image $MACOS_IMAGE is unchanged; reusing $OCI_VM_NAME (no download)"
+    elif [[ "${REBUILD_OCI:-}" != "" ]]; then
         delete_vm "$OCI_VM_NAME"
         if get_vm_exists "$OCI_VM_NAME"; then
             abort "Failed to delete $OCI_VM_NAME — cannot rebuild Layer 0"
