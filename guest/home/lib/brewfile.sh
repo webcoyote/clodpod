@@ -30,7 +30,10 @@ _reconcile_brewfile() {
     fi
 
     printf 'clodpod: applying %s\n' "$brewfile" >&2
-    if ! brew bundle install --no-upgrade --file="$brewfile"; then
+    # This runs automatically at shell entry, so disable Homebrew's ask mode
+    # ('brew bundle' has no --yes flag). Scoped to this command only, so the
+    # user's own brew commands keep their normal behavior.
+    if ! HOMEBREW_NO_ASK=1 brew bundle install --no-upgrade --file="$brewfile"; then
         printf 'WARNING: brew bundle install failed for %s — continuing\n' "$brewfile" >&2
     fi
     return 0

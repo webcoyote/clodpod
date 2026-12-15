@@ -48,11 +48,21 @@ sync_ssh_key_to_all_instances() {
     done <<< "$instance_rows"
 }
 
-refresh_guest_home() {
+# Copy the repo's guest/ scripts into the staged dir the VM mounts as __install.
+# Cheap and idempotent; must run on every invocation so edits to guest/
+# (install.sh, .zshrc, lib/*) reach the VM instead of a stale copy.
+sync_guest_files() {
     debug "Syncing guest directory..."
     local guest_dir="$DATA_DIR/guest"
     mkdir -p "$guest_dir"
-    /usr/bin/rsync -a --delete --exclude '.gitconfig' --exclude '.ssh/' "$WORKSPACE/guest/" "$guest_dir/"
+    /usr/bin/rsync -a --delete \
+        --exclude '.gitconfig' --exclude '.ssh/' --exclude '.populated' --exclude 'install-extra.sh' \
+        "$WORKSPACE/guest/" "$guest_dir/"
+}
+
+refresh_guest_home() {
+    sync_guest_files
+    local guest_dir="$DATA_DIR/guest"
 
     debug "Configuring credentials..."
     local git_user_name
@@ -82,5 +92,7 @@ ensure_guest_home() {
     if [[ ! -f "$DATA_DIR/guest/.populated" ]]; then
         info "Guest home incomplete at $DATA_DIR/guest, populating..."
         refresh_guest_home
+    else
+        sync_guest_files
     fi
 }

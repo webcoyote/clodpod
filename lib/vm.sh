@@ -216,13 +216,15 @@ install_tools () {
     TOOLS+=("rush")                     # Restricted User SHell
     TOOLS+=("sqlite3")                  # database for projects
 
+    # HOMEBREW_NO_ASK: disable Homebrew's default ask mode for unattended
+    # installs. Env var rather than --yes so older Homebrew versions still work.
     for tool in "${TOOLS[@]}"; do
         if ! command -v "$(basename "$tool")" &>/dev/null ; then
             trace "Installing $tool..."
             if [[ "$VERBOSE" -lt 3 ]]; then
-                brew install --quiet "$tool"
+                HOMEBREW_NO_ASK=1 brew install --quiet "$tool"
             else
-                brew install "$tool"
+                HOMEBREW_NO_ASK=1 brew install "$tool"
             fi
         fi
     done
