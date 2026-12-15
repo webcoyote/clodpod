@@ -73,8 +73,8 @@ migrate_vm_names() {
     # OCI cache: clodpod-oci-base → clodpod-oci-<version>-<flavor>
     old="clodpod-oci-base"
     new="$OCI_VM_NAME"
-    if [[ "$old" != "$new" ]] && tart list --quiet 2>/dev/null | grep -q "^${old}$"; then
-        if ! tart list --quiet 2>/dev/null | grep -q "^${new}$"; then
+    if [[ "$old" != "$new" ]] && grep -q "^${old}$" < <(tart list --quiet 2>/dev/null); then
+        if ! grep -q "^${new}$" < <(tart list --quiet 2>/dev/null); then
             info "Renaming VM $old → $new"
             tart rename "$old" "$new"
         fi
@@ -83,15 +83,15 @@ migrate_vm_names() {
     # Base: clodpod-xcode-base → clodpod-base-default
     old="clodpod-xcode-base"
     new="$BASE_VM_NAME"
-    if [[ "$old" != "$new" ]] && tart list --quiet 2>/dev/null | grep -q "^${old}$"; then
-        if ! tart list --quiet 2>/dev/null | grep -q "^${new}$"; then
+    if [[ "$old" != "$new" ]] && grep -q "^${old}$" < <(tart list --quiet 2>/dev/null); then
+        if ! grep -q "^${new}$" < <(tart list --quiet 2>/dev/null); then
             info "Renaming VM $old → $new"
             tart rename "$old" "$new"
         fi
     fi
 
     # Register existing base in DB if not tracked yet
-    if tart list --quiet 2>/dev/null | grep -q "^${BASE_VM_NAME}$"; then
+    if grep -q "^${BASE_VM_NAME}$" < <(tart list --quiet 2>/dev/null); then
         if ! base_exists "default"; then
             local oci_source="${MACOS_VERSION}-${MACOS_FLAVOR}"
             base_register "default" "$BASE_VM_NAME" "$oci_source"
@@ -101,7 +101,7 @@ migrate_vm_names() {
 
     # Unify legacy DST VM as the 'xcode' named instance. Preserves the
     # historical ssh_user (clodpod for pre-admin VMs, admin for newer ones).
-    if tart list --quiet 2>/dev/null | grep -q "^clodpod-xcode$"; then
+    if grep -q "^clodpod-xcode$" < <(tart list --quiet 2>/dev/null); then
         if ! vm_instance_exists "xcode"; then
             local dst_ssh_user
             dst_ssh_user="$(get_setting "dst_ssh_user" "clodpod")"

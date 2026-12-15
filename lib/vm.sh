@@ -203,7 +203,7 @@ install_tools () {
     fi
 
     # Tap and trust openai/tools so tart and its dependencies (e.g. softnet) install without error
-    if ! brew tap | grep -q '^openai/tools$' 2>/dev/null; then
+    if ! grep -q '^openai/tools$' < <(brew tap); then
         brew tap openai/tools
     fi
     brew trust openai/tools 2>/dev/null || true
@@ -401,7 +401,7 @@ cleanup_tmp_vm () {
     fi
     # Rollback: if old base was renamed aside but new base was never created, restore it
     if [[ -n "${OLD_BASE_VM_NAME:-}" ]]; then
-        if ! tart list --quiet | grep -q "^${BASE_VM_NAME}$" 2>/dev/null; then
+        if ! grep -q "^${BASE_VM_NAME}$" < <(tart list --quiet 2>/dev/null); then
             info "Restoring backup base VM..."
             tart rename "$OLD_BASE_VM_NAME" "$BASE_VM_NAME" 2>/dev/null || true
         else
