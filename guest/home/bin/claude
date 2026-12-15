@@ -6,4 +6,6 @@ if [[ ! -x "$APP" ]]; then
     echo >&2 "Installing claude..."
     curl -fsSL https://claude.ai/install.sh | sh
 fi
+
+export CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1
 exec "$APP" --dangerously-skip-permissions "$@"
