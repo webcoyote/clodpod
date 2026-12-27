@@ -277,10 +277,6 @@ wait_vm_state () {
     abort "VM $vm_name failed to be $desired_state within $timeout seconds"
 }
 
-wait_vm_running () {
-    wait_vm_state "$1" "running"
-}
-
 vm_run () {
     local vm_name="$1"
     local ram_mb="${2:-0}"
@@ -306,8 +302,34 @@ vm_run () {
         resolved_ram="$(resolve_and_check_memory_budget "$ram_mb" "$exclude_vm")"
         [[ -n "$resolved_ram" ]] || exit 1
         tart set "$vm_name" --memory "$resolved_ram"
-        tart run "${run_args[@]}" "$vm_name" </dev/null &>/dev/null & disown
-        wait_vm_running "$vm_name"
+
+        # tart run can fail transiently right after another VM stops (e.g.
+        # Virtualization.framework still tearing down the previous VM, which
+        # counts against macOS's two-VM limit). Keep its output so failures
+        # are diagnosable, detect early exit, and retry.
+        mkdir -p "$DATA_DIR"
+        local log_file="$DATA_DIR/tart-run.log"
+        local attempt pid elapsed
+        for attempt in 1 2 3 4 5; do
+            tart run "${run_args[@]}" "$vm_name" </dev/null >"$log_file" 2>&1 &
+            pid=$!
+            disown
+            elapsed=0
+            while [[ $elapsed -lt 30 ]]; do
+                if [[ "$(get_vm_state "$vm_name")" == "running" ]]; then
+                    debug "VM $vm_name is running"
+                    return 0
+                fi
+                kill -0 "$pid" 2>/dev/null || break
+                trace "⏳ Waiting for $vm_name to be running... ($elapsed/30 seconds)"
+                sleep 1
+                elapsed=$((elapsed + 1))
+            done
+            kill "$pid" 2>/dev/null || true
+            warn "tart run $vm_name failed (attempt $attempt/5): $(tail -n 3 "$log_file" 2>/dev/null || true)"
+            sleep $((attempt * 3))
+        done
+        abort "VM $vm_name failed to start; see $log_file"
     }
 
     if with_launch_lock _vm_run_locked; then
